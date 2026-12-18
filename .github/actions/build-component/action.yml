@@ -1,0 +1,24 @@
+name: Build ModAVDBridge
+description: Build the classic and Next bridge libraries and launch prefetch for an x86_64 Android guest
+runs:
+  using: composite
+  steps:
+    - name: Fetch and verify official Android NDK r27c
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $ndkZip = Join-Path $env:RUNNER_TEMP 'android-ndk-r27c-windows.zip'
+        & curl.exe --fail --location --silent --show-error --retry 3 'https://dl.google.com/android/repository/android-ndk-r27c-windows.zip' --output $ndkZip
+        if ($LASTEXITCODE) { throw 'Android NDK download failed.' }
+        # The official repository2-1.xml publishes SHA-1 for 27.2.12479018.
+        # This SHA-256 was taken from the official ZIP after verifying that metadata.
+        $expected = '27e49f11e0cee5800983d8af8f4acd5bf09987aa6f790d4439dda9f3643d2494'
+        if ((Get-FileHash -LiteralPath $ndkZip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) {
+            throw 'The downloaded Android NDK does not match the pinned SHA-256.'
+        }
+        & tar.exe -xf $ndkZip -C $env:RUNNER_TEMP
+        if ($LASTEXITCODE) { throw 'Android NDK extraction failed.' }
+    - name: Compile and collect the six guest files
+      shell: pwsh
+      run: |
+        & ./scripts/build-component.ps1 -Ndk (Join-Path $env:RUNNER_TEMP 'android-ndk-r27c') -OutDir (Join-Path $env:RUNNER_TEMP 'bridge-build')

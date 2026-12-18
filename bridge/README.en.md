@@ -170,7 +170,7 @@ python -I -B bridge\tests\audit_bridge_test.py $readelf "$root\nbshim\libs\x86_6
 - An instance that has only ever been started with AUTO-MAS and never with the manager is not installed automatically in this version: start it once with the manager.
 - If you do not want the bridge: create with `tools\modavd.exe create --no-bridge`, or run `tools\modavd.exe bridge <编号> uninstall` on an existing instance, after which it is no longer installed automatically on boot (run `install` again to restore it); `start --no-bridge` applies to that one start only. For a read-only check use `bridge <编号> verify` (the instance must be running).
 - **Before going back to a version older than 0.36.0, run `tools\modavd.exe bridge <编号> uninstall` once on every instance**, and switch packages only after the result says it is not installed. If you go back without uninstalling first, that instance may end up with a system property pointing to a library that no longer exists, so no app that ships only an arm64 build will run, and nothing in the UI shows it.
-- The one that actually does the work is `tools\modavd-bridge.ps1` in the package (its source is in [package/](../package/)); everything above calls it.
+- The one that actually does the work is `tools\modavd-bridge.ps1` in the package (its source is in [ModAVD package/](https://github.com/ModAVD/ModAVD/tree/main/package)); everything above calls it.
 
 It takes care of:
 

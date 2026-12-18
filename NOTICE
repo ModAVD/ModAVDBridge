@@ -1,0 +1,16 @@
+ModAVDBridge: execution bridge and launch prefetch
+Copyright 2026 qiyinxi
+
+The ModAVDBridge source is licensed under GNU Affero General Public License,
+version 3 or (at your option) any later version. See LICENSE, bridge/LICENSE
+and prefetch/LICENSE. This component is derived from the bridge/ and prefetch/
+history in https://github.com/ModAVD/ModAVD.
+
+bridge/nbshim/jni/native_bridge_shim.cc declares NativeBridgeCallbacks based
+on AOSP libnativebridge's native_bridge.h (Apache License 2.0):
+https://android.googlesource.com/platform/art/+/refs/heads/main/libnativebridge/
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+The companion libraries are statically linked with Android NDK r27c's LLVM
+libc++ and libc++abi (Apache-2.0 WITH LLVM-exception):
+https://llvm.org/LICENSE.txt

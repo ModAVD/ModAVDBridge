@@ -89,7 +89,7 @@ pwsh -File prefetch\scripts\build-prefetch.ps1 -HostTests          # host tests 
 
 - The host tests run first: the built-in asserts of `tests\pfhost.c` (built with the host's gcc or MinGW gcc), then `tests\test_pfcore.py`: 400 fixed-seed cases, the C implementation in `pfcore.h` against an independently written Python one, comparing range merging, limits, manifest reading and writing, the replay cut, 10 kinds of damaged manifest, path normalisation, the rate limit and escaping. CI runs the same on Linux.
 - Then NDK clang builds it for x86_64, API 28: `-O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2`, then `llvm-strip`. It needs only bionic's `libc.so` and `libdl.so`. The same source built in different folders gives the same bytes.
-- The output goes to `modavd-prefetch\` in the temporary folder by default, where `tools\gate\stage-payload.ps1` looks when `-Prefetch` is not given. After a rebuild, run `stage-payload.ps1 -UpdateSums` once to pin the hash again.
+- A standalone build outputs to `modavd-prefetch\` in the temporary folder by default. See the [repository README](../README.en.md) for component builds and releases. Older ModAVD releases keep their version-specific packaging flow.
 
 ## Verifying on an instance
 
