@@ -39,6 +39,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 不要在网页上建草稿 Release 来造标签。CI 只接受指向 `main` 历史的标签，发布时沿用该标签，自动生成上一个标签以来新增的公告和 `SHA256SUMS.txt`。
 
+`gh release create` 带附件时先建草稿再上传；若上传失败留下草稿，重跑前先删除草稿 Release，保留原 tag。
+
 `VERSION` 只表示本地开发版本，不参与正式发布。发出后核对六个附件和校验表。
 
 ## 许可证

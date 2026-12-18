@@ -39,6 +39,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 Do not create a draft Release in the web UI to make the tag. CI accepts only tags on `main` history, uses the existing tag, and generates the notes added since the previous tag and `SHA256SUMS.txt`.
 
+`gh release create` first creates a draft while uploading assets. If an upload fails and leaves that draft behind, delete only the draft Release (keep the existing tag), then retry the workflow.
+
 The committed `VERSION` is a development value, not a release input. Check all six assets and their checksums.
 
 ## License
