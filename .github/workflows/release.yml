@@ -1,12 +1,8 @@
 name: Release
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Three-part component version, without v
-        required: true
-        type: string
+  push:
+    tags: ['v*']
 
 permissions: {}
 concurrency:
@@ -15,35 +11,43 @@ concurrency:
 
 jobs:
   validate:
-    if: github.repository == 'ModAVD/ModAVDBridge'
+    if: github.repository == 'ModAVD/ModAVDBridge' && github.event.created && !github.event.deleted
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
-    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+      previous: ${{ steps.tag.outputs.previous }}
     steps:
-      - name: Checkout the dispatched main commit and its tags
+      - name: Checkout the triggering commit with main and tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate release version
+      - name: Verify the tag, source commit, and numeric release order
+        id: tag
+        shell: bash
         env:
-          REQUESTED_VERSION: ${{ inputs.version }}
-        run: python3 -I -B scripts/release.py --version="$REQUESTED_VERSION" --ref="$GITHUB_REF" --head="$GITHUB_SHA"
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 -B -I -X utf8 scripts/tag_release.py check "$TAG" "$GITHUB_REF" "$GITHUB_SHA" --output "$GITHUB_OUTPUT"
 
   build:
-    if: github.repository == 'ModAVD/ModAVDBridge' && github.ref == 'refs/heads/main'
+    if: github.repository == 'ModAVD/ModAVDBridge'
     needs: validate
     runs-on: windows-2025
     permissions:
       contents: read
     timeout-minutes: 20
     steps:
-      - name: Checkout the dispatched main commit
+      - name: Checkout the validated tag commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.validate.outputs.commit }}
           persist-credentials: false
       - name: Build all NDK artifacts
         uses: ./.github/actions/build-component
@@ -55,17 +59,17 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.repository == 'ModAVD/ModAVDBridge' && github.ref == 'refs/heads/main'
-    needs: build
+    if: github.repository == 'ModAVD/ModAVDBridge'
+    needs: [validate, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     timeout-minutes: 10
     steps:
-      - name: Checkout the dispatched commit and refresh tags
+      - name: Checkout the validated tag commit and refresh tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.validate.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
       - name: Download the build artifact from this run
@@ -75,42 +79,25 @@ jobs:
           path: ${{ runner.temp }}/bridge-assets
       - name: Generate the release notes and checksums
         env:
-          REQUESTED_VERSION: ${{ inputs.version }}
+          PREVIOUS: ${{ needs.validate.outputs.previous }}
         run: |
-          python3 -I -B scripts/release.py --version="$REQUESTED_VERSION" --ref="$GITHUB_REF" --head="$GITHUB_SHA" \
+          python3 -I -B scripts/release.py --previous="$PREVIOUS" \
             --assets="$RUNNER_TEMP/bridge-assets" --notes="$RUNNER_TEMP/release-notes.md"
-      - name: Create the published release at the validated commit
-        env:
-          REQUESTED_VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "v$REQUESTED_VERSION" --repo github.com/ModAVD/ModAVDBridge --target "$GITHUB_SHA" \
-            --title "ModAVDBridge $REQUESTED_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
-            "$RUNNER_TEMP"/bridge-assets/*
-      - name: Verify the published tag points to the dispatch commit
+      - name: Publish from the existing validated tag and verify it again
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          TARGET: ${{ needs.validate.outputs.commit }}
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          endpoint="repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION"
-          for ((depth = 0; depth < 8; depth++)); do
-            object=$(gh api --hostname github.com "$endpoint" --jq '.object | [.type, .sha] | @tsv')
-            IFS=$'\t' read -r type sha <<< "$object"
-            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-            case "$type" in
-              commit)
-                if [[ "$sha" != "$GITHUB_SHA" ]]; then
-                  echo "Published tag v$VERSION does not point to the workflow commit." >&2
-                  exit 1
-                fi
-                exit 0
-                ;;
-              tag) endpoint="repos/$GITHUB_REPOSITORY/git/tags/$sha" ;;
-              *) break ;;
-            esac
-          done
-          echo "Published tag v$VERSION does not resolve to a commit." >&2
-          exit 1
+          python3 -B -I -X utf8 scripts/tag_release.py verify-remote "$TAG" "$TARGET" --check-order
+          # Reject every existing Release for this tag, including drafts.
+          release_tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq -- "$TAG" <<< "$release_tags"; then
+            echo "::error::Release already exists"; exit 1
+          fi
+          gh release create "$TAG" --repo "github.com/$GITHUB_REPOSITORY" --verify-tag \
+            --title "ModAVDBridge $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP"/bridge-assets/*
+          python3 -B -I -X utf8 scripts/tag_release.py verify-remote "$TAG" "$TARGET"

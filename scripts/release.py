@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Validate a dispatch and prepare the files for a component release."""
+"""Prepare the files for an already validated component release."""
 
 import argparse
 import hashlib
@@ -22,37 +22,6 @@ ASSETS = frozenset({
 
 def git(*args):
     return subprocess.check_output(["git", *args])
-
-
-def version_key(version):
-    if not VERSION_RE.fullmatch(version):
-        raise ValueError(f"Expected a three-part numeric version: {version!r}")
-    return tuple(map(int, version.split(".")))
-
-
-def previous_tag(tags, version):
-    current = version_key(version)
-    if f"v{version}" in tags:
-        raise ValueError("The tag already exists.")
-    recognized = [(version_key(t[1:]), t) for t in tags
-                  if t.startswith("v") and VERSION_RE.fullmatch(t[1:])]
-    if not recognized:
-        return None
-    latest, tag = max(recognized)
-    if latest >= current:
-        raise ValueError(f"The version must be newer than {tag}.")
-    return tag
-
-
-def validate(version, ref, expected_head):
-    version_key(version)
-    if ref != "refs/heads/main":
-        raise ValueError("Dispatch from the main branch.")
-    if git("rev-parse", "HEAD").decode("ascii").strip() != expected_head:
-        raise ValueError("The checkout is not the dispatched commit.")
-    if git("show", "HEAD:VERSION").decode("utf-8").splitlines() != [version]:
-        raise ValueError("VERSION does not match the requested version.")
-    return previous_tag(git("tag", "--list").decode("utf-8").splitlines(), version)
 
 
 def fragment_paths(ref):
@@ -98,16 +67,16 @@ def checksum_rows(directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--ref", required=True)
-    parser.add_argument("--head", required=True)
+    parser.add_argument("--previous", default="")
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--notes", type=Path)
     args = parser.parse_args()
     if (args.assets is None) != (args.notes is None):
         parser.error("--assets and --notes must be supplied together")
     try:
-        previous = validate(args.version, args.ref, args.head)
+        previous = args.previous
+        if previous and (not previous.startswith("v") or not VERSION_RE.fullmatch(previous[1:])):
+            raise ValueError("--previous must be empty or a numeric vX.Y.Z tag")
         if args.assets is not None:
             rows = checksum_rows(args.assets)
             release_notes = notes(previous)

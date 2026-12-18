@@ -29,15 +29,19 @@ Use a new output directory. The six release files go to `out/assets/`; the origi
 
 ## Release
 
-Update `VERSION` in a PR. Bump the minor version for a user-visible addition (`feat`) or removal (`remove`), and the patch version for fixes (`fix`) or changes (`change`) only. Bump the major version only when the maintainer decides. Add a `changelog.d/<id>.<kind>.md` fragment for a user-visible change, with one Chinese line followed by one English line.
+Contributors with Write access can release by pushing a new `vX.Y.Z` tag on a merged commit of the organization repository's `main`. No version-bump PR is needed. Make sure all user-visible changes have bilingual `changelog.d/` fragments. Bump minor for an addition (`feat`) or removal (`remove`), patch for fixes (`fix`) or changes (`change`) only, and major only at the maintainer's direction.
 
-After merging into organizational `main`, an authorized maintainer can dispatch:
+Replace `vX.Y.Z` with the new version and run from the intended `main` commit, with `origin` pointing to the organization repository:
 
 ```sh
-gh workflow run release.yml --repo github.com/ModAVD/ModAVDBridge --ref main -f version=1.0.0
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-The version must match `VERSION`, be newer than the existing numeric version tags, and not already have a tag. The workflow builds the exact dispatch commit and publishes the assets with their checksums. Do not pre-create a tag or commit a checksum table. After verifying the assets and checksums, pin the tag in ModAVD's component table.
+Do not create a draft Release in the web UI to make the tag. CI accepts only tags on `main` history, uses the existing tag, and generates the notes added since the previous tag and `SHA256SUMS.txt`.
+
+`gh release create` first creates a draft while uploading assets. If an upload fails and leaves that draft behind, delete only the draft Release (keep the existing tag), then retry the workflow.
+
+The committed `VERSION` is a development value, not a release input. Check all six assets and their checksums.
 
 ## License
 
