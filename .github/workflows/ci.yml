@@ -30,7 +30,9 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -I bridge/companion/jni bridge/companion/test/gate_list_test.cc -o "$RUNNER_TEMP/gate_list_test"
           "$RUNNER_TEMP/gate_list_test"
       - name: Test release metadata offline
-        run: python3 -I -B scripts/test_release.py
+        run: |
+          python3 -I -B scripts/test_release.py
+          python3 -B -I -X utf8 -m unittest discover -s scripts -p 'test_tag_release.py' -v
   guest:
     runs-on: windows-2025
     permissions:

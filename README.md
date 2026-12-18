@@ -29,15 +29,17 @@ pwsh -File scripts/build-component.ps1 -Ndk <NDK目录> -OutDir out
 
 ## 发版
 
-在 PR 中更新 `VERSION`。含用户可见新增（`feat`）或移除（`remove`）时升次版本；仅有修复（`fix`）或变更（`change`）时升修订号；主版本只在维护者决定时升。用户可见改动用 `changelog.d/<标识>.<类型>.md` 记录，中文和英文各一行。
+有写权限的人在组织仓库 `main` 的已合入提交上推新的 `vX.Y.Z` 标签就发版，不需要单独的改号 PR。发版前确认用户可见改动都带有 `changelog.d/` 中英说明。有新增（`feat`）或移除（`remove`）升第二位；只有修复（`fix`）或变更（`change`）升第三位；第一位只在维护者决定时升。
 
-合入组织仓库 `main` 后，维护者可手动触发：
+下面用 `vX.Y.Z` 表示新版本；替换后，从要发布的 `main` 提交运行（`origin` 指向组织仓库）：
 
 ```sh
-gh workflow run release.yml --repo github.com/ModAVD/ModAVDBridge --ref main -f version=1.0.0
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-`version` 必须等于 `VERSION`、大于现有数值版本标签，且对应标签尚不存在。工作流使用本次分发时的提交，编译并正式发布带校验表的附件；不预建标签、不提交历史校验表。先核对附件齐全及校验表，再在 ModAVD 的组件表里钉此标签。
+不要在网页上建草稿 Release 来造标签。CI 只接受指向 `main` 历史的标签，发布时沿用该标签，自动生成上一个标签以来新增的公告和 `SHA256SUMS.txt`。
+
+`VERSION` 只表示本地开发版本，不参与正式发布。发出后核对六个附件和校验表。
 
 ## 许可证
 

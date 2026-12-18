@@ -7,37 +7,12 @@ import unittest
 from unittest.mock import patch
 
 release = runpy.run_path(str(Path(__file__).with_name("release.py")))
-previous_tag = release["previous_tag"]
 checksum_rows = release["checksum_rows"]
 ASSETS = release["ASSETS"]
 notes = release["notes"]
-validate = release["validate"]
 
 
 class ReleaseTest(unittest.TestCase):
-    def test_numeric_tag_order_and_ignored_tags(self):
-        tags = ["upstream-99.0.0", "v4.0.0-rc", "v0.9.9", "v0.12.0"]
-        self.assertEqual(previous_tag(tags, "1.0.0"), "v0.12.0")
-        self.assertIsNone(previous_tag(tags[:2], "1.0.0"))
-        for rejected in ("0.12.0", "0.11.99", "v1.0.0", "1.0.0-beta", "１.0.0"):
-            with self.subTest(rejected=rejected), self.assertRaises(ValueError):
-                previous_tag(tags, rejected)
-
-    def test_validate_rejects_wrong_dispatch_checkout_or_version(self):
-        head = "0" * 40
-        git_outputs = [(head + "\n").encode(), b"1.0.0\n", b"v0.9.3\n"]
-        with patch.dict(validate.__globals__, {"git": lambda *a: git_outputs.pop(0)}):
-            self.assertEqual(validate("1.0.0", "refs/heads/main", head), "v0.9.3")
-        with self.assertRaisesRegex(ValueError, "main branch"):
-            validate("1.0.0", "refs/tags/v1.0.0", head)
-        with patch.dict(validate.__globals__, {"git": lambda *a: b"another\n"}):
-            with self.assertRaisesRegex(ValueError, "dispatched commit"):
-                validate("1.0.0", "refs/heads/main", head)
-        git_outputs = [(head + "\n").encode(), b"1.0.1\n"]
-        with patch.dict(validate.__globals__, {"git": lambda *a: git_outputs.pop(0)}):
-            with self.assertRaisesRegex(ValueError, "VERSION"):
-                validate("1.0.0", "refs/heads/main", head)
-
     def test_assets_and_exact_sorted_lf_checksum(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
