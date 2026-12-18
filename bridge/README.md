@@ -170,7 +170,7 @@ python -I -B bridge\tests\audit_bridge_test.py $readelf "$root\nbshim\libs\x86_6
 - 只用 AUTO-MAS 开机、从没用管理器开过的实例，这一版还不会自动装：用管理器把它开一次机就行。
 - 不想要桥：新建时用 `tools\modavd.exe create --no-bridge`，或者对已有实例运行 `tools\modavd.exe bridge <编号> uninstall`，之后开机都不再自动装（再 `install` 就恢复）；`start --no-bridge` 只管这一次。只读检查用 `bridge <编号> verify`（实例要开着）。
 - **退回 0.36.0 以前的版本之前，先在每一台实例上运行一次 `tools\modavd.exe bridge <编号> uninstall`**，看到结果是「没装」再换包。不先卸就退版，那台实例可能变成系统属性指着一个已经不存在的库，所有只有 arm64 版本的应用都跑不起来，界面上也看不出来。
-- 真正干活的是包里的 `tools\modavd-bridge.ps1`（源码在 [package/](../package/)），上面这些都是调用它。
+- 真正干活的是包里的 `tools\modavd-bridge.ps1`（源码在 [ModAVD package/](https://github.com/ModAVD/ModAVD/tree/main/package)），上面这些都是调用它。
 
 它负责：
 

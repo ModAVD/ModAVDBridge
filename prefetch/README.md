@@ -13,7 +13,7 @@
 | 部分 | 在哪 | 做什么 |
 | --- | --- | --- |
 | 客体程序 `modavd-prefetch` | 本目录，NDK 编 | `record` / `replay` / `show`，见下 |
-| 进包 | `tools\gate\stage-payload.ps1` | 和执行桥的三个文件一起放进 `sdk\emulator\resources\modavd\`，哈希固定在 `tools\gate\payload.SHA256SUMS.txt` |
+| 进包 | [ModAVD 打包工具](https://github.com/ModAVD/ModAVD/tree/main/tools/pubrel) | 组包按钉住的组件 Release 取 `modavd-prefetch`，包内路径仍为 `sdk\emulator\resources\modavd\modavd-prefetch` |
 | 推进实例、起守护 | ModAVDManager（`internal/emu/prefetch.go`、客体脚本 `modavd-prefetch.sh`） | 开机后按哈希推到 `/data/local/tmp/modavd-prefetch`；守护每次开机最多回放一份清单，游戏开着 2 分钟后没有清单就录一份；实例设置 `[guest] launch_prefetch`（`MODAVD_LAUNCH_PREFETCH`），默认开 |
 
 自动预读由管理器选游戏、定读取上限。支持按启动目标预读的版本在 `start --launch` 指定应用时只用该应用的清单，没有可用清单就跳过。未指定应用时仍选最近玩过且有可用清单的游戏。小内存实例还会按开机时的内存压力减少或跳过预读。手动运行 `replay` 时仍以命令行参数为准。
@@ -89,7 +89,7 @@ pwsh -File prefetch\scripts\build-prefetch.ps1 -HostTests          # 只跑宿�
 
 - 先跑宿主测试：`tests\pfhost.c`（用宿主的 gcc 或 MinGW gcc 编）的内置断言；再跑 `tests\test_pfcore.py`：固定种子 400 组，`pfcore.h` 的 C 实现对一份独立写的 Python 实现，逐项比区间合并、上限裁剪、清单读写、回放截断、10 种损坏清单、路径归一、限速、转义。CI 在 Linux 上跑同一套。
 - 再用 NDK 的 clang 编 x86_64、API 28：`-O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2`，再 `llvm-strip`。只依赖 bionic 的 `libc.so`、`libdl.so`。同一份源码在不同目录编出的字节相同。
-- 产物默认在临时目录的 `modavd-prefetch\` 下，`tools\gate\stage-payload.ps1` 不给 `-Prefetch` 时就去那里找。重编过就跑一次 `stage-payload.ps1 -UpdateSums` 重新固定哈希。
+- 单独编译的产物默认在临时目录的 `modavd-prefetch\` 下。独立组件构建和发版见[仓库 README](../README.md)；旧版整包仍按对应版本的方式组包。
 
 ## 上机验证
 

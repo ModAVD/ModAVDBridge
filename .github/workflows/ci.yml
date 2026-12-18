@@ -1,0 +1,51 @@
+name: Bridge checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Checkout without persistent credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test prefetch logic
+        run: |
+          gcc -std=gnu11 -O1 -Wall -Wextra -Werror -o "$RUNNER_TEMP/pfhost" prefetch/tests/pfhost.c
+          "$RUNNER_TEMP/pfhost" selftest
+          PFHOST="$RUNNER_TEMP/pfhost" python3 -I prefetch/tests/test_pfcore.py 400
+      - name: Test bridge flag editing and package lists
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I bridge/nbshim/jni bridge/nbshim/test/flag_edit_test.cc -o "$RUNNER_TEMP/flag_edit_test"
+          "$RUNNER_TEMP/flag_edit_test"
+          g++ -std=c++17 -Wall -Wextra -Werror -I bridge/companion/jni bridge/companion/test/gate_list_test.cc -o "$RUNNER_TEMP/gate_list_test"
+          "$RUNNER_TEMP/gate_list_test"
+      - name: Test release metadata offline
+        run: python3 -I -B scripts/test_release.py
+  guest:
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - name: Checkout without persistent credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build all NDK artifacts
+        uses: ./.github/actions/build-component
+      - name: Upload the six guest files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: modavd-bridge
+          path: ${{ runner.temp }}/bridge-build/assets/
+          if-no-files-found: error
