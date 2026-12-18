@@ -33,7 +33,7 @@ jobs:
         run: python3 -I -B scripts/release.py --version="$REQUESTED_VERSION" --ref="$GITHUB_REF" --head="$GITHUB_SHA"
 
   build:
-    if: github.repository == 'ModAVD/ModAVDBridge'
+    if: github.repository == 'ModAVD/ModAVDBridge' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: windows-2025
     permissions:
@@ -55,7 +55,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.repository == 'ModAVD/ModAVDBridge'
+    if: github.repository == 'ModAVD/ModAVDBridge' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -87,3 +87,30 @@ jobs:
           gh release create "v$REQUESTED_VERSION" --repo github.com/ModAVD/ModAVDBridge --target "$GITHUB_SHA" \
             --title "ModAVDBridge $REQUESTED_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
             "$RUNNER_TEMP"/bridge-assets/*
+      - name: Verify the published tag points to the dispatch commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION"
+          for ((depth = 0; depth < 8; depth++)); do
+            object=$(gh api --hostname github.com "$endpoint" --jq '.object | [.type, .sha] | @tsv')
+            IFS=$'\t' read -r type sha <<< "$object"
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+            case "$type" in
+              commit)
+                if [[ "$sha" != "$GITHUB_SHA" ]]; then
+                  echo "Published tag v$VERSION does not point to the workflow commit." >&2
+                  exit 1
+                fi
+                exit 0
+                ;;
+              tag) endpoint="repos/$GITHUB_REPOSITORY/git/tags/$sha" ;;
+              *) break ;;
+            esac
+          done
+          echo "Published tag v$VERSION does not resolve to a commit." >&2
+          exit 1
