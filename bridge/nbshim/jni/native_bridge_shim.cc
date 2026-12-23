@@ -59,6 +59,9 @@
 
 #include "flag_edit.h"
 #ifdef MODAVD_NEXT
+#include "vulkan_enum_abi.h"
+#endif
+#ifdef MODAVD_NEXT
 #include "../../next/boot_list.h"
 #include "../../next/loaded_table.h"
 #endif
@@ -395,6 +398,10 @@ void DropAccurateSigsegvIfListed(const char* private_dir) {
 }
 #endif
 
+#ifdef MODAVD_NEXT
+void InstallVulkanEnumWrappers();
+#endif
+
 bool ShimInitialize(const void* runtime_cbs, const char* private_dir,
                     const char* instruction_set) {
   // THE question phase 1 exists to answer: is this called once in zygote, or once
@@ -416,7 +423,7 @@ bool ShimInitialize(const void* runtime_cbs, const char* private_dir,
   // translator's own struct back (it reads the callbacks through our exported
   // object on every call, and after fork that object is this process's private
   // copy) and let the companion restore the translator GOT.  From here on the app
-  // runs the stock translator: no wrapped callbacks, no first-chance SIGSEGV
+  // runs the stock translator without execution-gate callbacks or first-chance SIGSEGV
   // handler, no GOT triggers, no logging.
   const GateDetachFn detach = __atomic_load_n(&g_companion_detach, __ATOMIC_ACQUIRE);
   char pkg[modavd_nb::kPackageCap];
@@ -424,6 +431,8 @@ bool ShimInitialize(const void* runtime_cbs, const char* private_dir,
 #ifdef MODAVD_NEXT
   if (!detach || !have_pkg || !detach(pkg, g_real_handle, g_real)) {
     memcpy(&NativeBridgeItf, g_real, g_real_bytes);
+    // Drop the optional execution gate, but retain the independent Vulkan ABI fix.
+    if (g_real_bytes == sizeof(NativeBridgeCallbacks)) InstallVulkanEnumWrappers();
 #else
   // The chainer has its own switch and its own package list (modavd.chain.*), not
   // the gate's: decided here as well, before this process translates anything.
@@ -620,7 +629,27 @@ namespace {
 
 // Re-install our thunks over the slots the memcpy just overwrote with the real
 // translator's pointers.  Everything NOT listed here stays byte-identical to the
-// real struct, including the hot trampoline slots.
+// real struct, except the independent Next Vulkan enumeration adapters above.
+#ifdef MODAVD_NEXT
+// Vulkan discovery is an ABI compatibility operation, independent of game selection
+// and the execution-bridge companion. Only the four fixed LP64 enumeration calls
+// are adapted. JNI, NativeActivity, dispatch lookup and all other calls pass through.
+void* ShimVulkanTyped(void* handle, const char* name, const char* shorty,
+                      uint32_t len, JNICallTypeInt type) {
+  return DispatchVulkanEnumeration(g_real->getTrampolineWithJNICallType,
+                                   handle, name, shorty, len, type);
+}
+void* ShimVulkanLegacy(void* handle, const char* name, const char* shorty, uint32_t len) {
+  if (VulkanEnumSignature(name, shorty))
+    return ShimVulkanTyped(handle, name, shorty, len, 1);
+  return g_real->getTrampoline(handle, name, shorty, len);
+}
+void InstallVulkanEnumWrappers() {
+  NativeBridgeItf.getTrampoline = ShimVulkanLegacy;
+  NativeBridgeItf.getTrampolineWithJNICallType = ShimVulkanTyped;
+}
+#endif
+
 void InstallWrappers() {
   NativeBridgeItf.initialize = ShimInitialize;
   NativeBridgeItf.loadLibrary = ShimLoadLibrary;
@@ -733,18 +762,21 @@ __attribute__((constructor)) void ShimCtor() {
   g_real_bytes = copy_bytes;
   memcpy(&NativeBridgeItf, real, copy_bytes);
 #ifdef MODAVD_NEXT
-  // Until a complete, matching companion is found, the table is exactly
-  // stock. Known pre-v8 tables are safe to forward, not certified for Next.
+  // Only the validated v8 API has the exact ABI required by this adapter.
+  if (copy_bytes == sizeof(NativeBridgeCallbacks)) InstallVulkanEnumWrappers();
+
+  // Until a complete, matching companion is found, no execution-gate hooks are installed.
+  // Known pre-v8 tables are safe to forward, not certified for Next.
   // Three explicit zeros are a valid request: an app can be added later.
   if (copy_bytes != sizeof(NativeBridgeCallbacks) || !modavd_next::ValidBootLists()) {
-    NB_LOGI("shim-ctor Next gate off (not v8 or incomplete boot lists), forwarding stock");
+    NB_LOGI("shim-ctor Next gate off (not v8 or incomplete boot lists), no execution gate");
     return;
   }
   // Distinct SONAME: a classic gate would run a constructor before we could
   // reject it. The Next gate is inert until the per-package check in initialize.
   void* ch = dlopen(modavd_next::kCompanion, RTLD_NOW);
   if (!ch) {
-    NB_LOGE("shim-ctor Next gate missing: %s; forwarding stock", Str(dlerror()));
+    NB_LOGE("shim-ctor Next gate missing: %s; no execution gate", Str(dlerror()));
     return;
   }
   const char* first = "modavd_gate_segv_first_chance";
@@ -752,7 +784,7 @@ __attribute__((constructor)) void ShimCtor() {
   void* dt = dlsym(ch, modavd_next::kSelect);
   const void* owner = modavd_next::Owner(fc, first);
   if (!modavd_next::CompanionReady(owner, modavd_next::Owner(dt, modavd_next::kSelect))) {
-    NB_LOGE("shim-ctor Next gate incomplete; forwarding stock");
+    NB_LOGE("shim-ctor Next gate incomplete; no execution gate");
     return;
   }
   __atomic_store_n(&g_companion_segv, reinterpret_cast<NativeBridgeSignalHandlerFn>(fc),

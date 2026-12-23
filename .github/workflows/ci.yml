@@ -29,6 +29,8 @@ jobs:
           "$RUNNER_TEMP/flag_edit_test"
           g++ -std=c++17 -Wall -Wextra -Werror -I bridge/companion/jni bridge/companion/test/gate_list_test.cc -o "$RUNNER_TEMP/gate_list_test"
           "$RUNNER_TEMP/gate_list_test"
+          g++ -std=c++17 -Wall -Wextra -Werror bridge/tests/vulkan_enum_abi_test.cc -o "$RUNNER_TEMP/vulkan_enum_abi_test"
+          "$RUNNER_TEMP/vulkan_enum_abi_test"
       - name: Test release metadata offline
         run: |
           python3 -I -B scripts/test_release.py
